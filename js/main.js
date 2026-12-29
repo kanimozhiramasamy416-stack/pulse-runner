@@ -19,6 +19,8 @@ class Player {
         this.gravity = 1600;
         this.isGrounded = true;
         this.color = "#00f0ff";
+        this.trail = [];
+        this.animTime = 0;
     }
 
     reset(x) {
@@ -27,6 +29,7 @@ class Player {
         this.vx = 0;
         this.vy = 0;
         this.isGrounded = true;
+        this.trail = [];
     }
 
     /**
@@ -73,6 +76,19 @@ class Player {
             this.vy = 0;
             this.isGrounded = true;
         }
+
+        // Update motion trail
+        this.animTime += deltaTime;
+        if (Math.abs(this.vx) > 10 || !this.isGrounded) {
+            this.trail.push({ x: this.x, y: this.y, alpha: 0.45 });
+            if (this.trail.length > 6) {
+                this.trail.shift();
+            }
+        }
+        for (const t of this.trail) {
+            t.alpha -= deltaTime * 2.2;
+        }
+        this.trail = this.trail.filter((t) => t.alpha > 0);
     }
 
     /**
@@ -82,6 +98,22 @@ class Player {
     draw(context) {
         context.save();
 
+        // Motion trail
+        for (const t of this.trail) {
+            context.fillStyle = `rgba(0, 240, 255, ${t.alpha * 0.45})`;
+            context.beginPath();
+            context.roundRect(t.x, t.y, this.width, this.height, 8);
+            context.fill();
+        }
+
+        // Subtle squash/stretch based on vertical velocity
+        const stretchY = this.isGrounded ? 1 : Math.max(0.88, Math.min(1.12, 1 - this.vy * 0.00018));
+        const stretchX = 2 - stretchY;
+        const drawW = this.width * stretchX;
+        const drawH = this.height * stretchY;
+        const drawX = this.x + (this.width - drawW) / 2;
+        const drawY = this.y + (this.height - drawH);
+
         // Neon glow
         context.shadowColor = "rgba(0, 240, 255, 0.7)";
         context.shadowBlur = 16;
@@ -89,14 +121,14 @@ class Player {
         // Main body
         context.fillStyle = this.color;
         context.beginPath();
-        context.roundRect(this.x, this.y, this.width, this.height, 8);
+        context.roundRect(drawX, drawY, drawW, drawH, 8);
         context.fill();
 
         // Visor / eye facing right
         context.shadowBlur = 0;
         context.fillStyle = "#0b0e14";
         context.beginPath();
-        context.roundRect(this.x + 22, this.y + 10, 16, 10, 4);
+        context.roundRect(drawX + drawW * 0.5, drawY + drawH * 0.22, drawW * 0.36, drawH * 0.22, 4);
         context.fill();
 
         context.restore();
@@ -114,6 +146,9 @@ class PulseSystem {
         this.pulsePhase = 0;
         this.dynamicMode = false;
         this.cycleCount = 0;
+        this.shockwaveRadius = 0;
+        this.shockwaveAlpha = 0;
+        this.shockwaveColor = "#00ff9d";
     }
 
     reset() {
@@ -121,6 +156,8 @@ class PulseSystem {
         this.timer = this.safeDuration;
         this.pulsePhase = 0;
         this.cycleCount = 0;
+        this.shockwaveRadius = 0;
+        this.shockwaveAlpha = 0;
     }
 
     /**
@@ -131,10 +168,16 @@ class PulseSystem {
         this.timer -= deltaTime;
         this.pulsePhase += deltaTime * (this.state === "danger" ? 8 : 3);
 
+        if (this.shockwaveAlpha > 0) {
+            this.shockwaveRadius += deltaTime * 680;
+            this.shockwaveAlpha = Math.max(0, this.shockwaveAlpha - deltaTime * 1.4);
+        }
+
         if (this.timer <= 0) {
             if (this.state === "safe") {
                 this.state = "danger";
                 this.timer = this.dangerDuration;
+                this.shockwaveColor = "#ff2e63";
             } else {
                 this.state = "safe";
                 this.cycleCount += 1;
@@ -144,7 +187,10 @@ class PulseSystem {
                     this.dangerDuration = Math.min(2.4, 1.6 + this.cycleCount * 0.15);
                 }
                 this.timer = this.safeDuration;
+                this.shockwaveColor = "#00ff9d";
             }
+            this.shockwaveRadius = 10;
+            this.shockwaveAlpha = 0.6;
         }
     }
 
@@ -170,6 +216,17 @@ class PulseSystem {
         const label = isDanger ? "DANGER PULSE" : "SAFE PULSE";
 
         context.save();
+
+        // Expanding shockwave ring on pulse transition
+        if (this.shockwaveAlpha > 0) {
+            context.strokeStyle = this.shockwaveColor;
+            context.globalAlpha = this.shockwaveAlpha;
+            context.lineWidth = 4;
+            context.beginPath();
+            context.arc(canvas.width / 2, canvas.height / 2, this.shockwaveRadius, 0, Math.PI * 2);
+            context.stroke();
+            context.globalAlpha = 1;
+        }
 
         // Subtle screen-edge pulse glow during danger
         if (isDanger) {
@@ -892,6 +949,27 @@ function render() {
     // Background
     ctx.fillStyle = "#111622";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle animated neon grid
+    ctx.save();
+    ctx.strokeStyle = pulseSystem.isDanger
+        ? "rgba(255, 46, 99, 0.06)"
+        : "rgba(0, 240, 255, 0.05)";
+    ctx.lineWidth = 1;
+    const gridSize = 48;
+    for (let gx = 0; gx < canvas.width; gx += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, GROUND_Y);
+        ctx.stroke();
+    }
+    for (let gy = 0; gy < GROUND_Y; gy += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(canvas.width, gy);
+        ctx.stroke();
+    }
+    ctx.restore();
 
     // Ground line (shifts color with pulse state)
     ctx.strokeStyle = pulseSystem.isDanger ? "#ff2e63" : "#00f0ff";
