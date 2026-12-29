@@ -409,8 +409,10 @@ const level2Goal = new Goal(860);
 
 let currentLevel = 1;
 const LEVEL_TIME_LIMIT = 45;
+const MAX_ENERGY = 100;
 
 let score = 0;
+let energy = MAX_ENERGY;
 let timeRemaining = LEVEL_TIME_LIMIT;
 let gameOverReason = "You hit an obstacle!";
 let statusMessage = "";
@@ -453,6 +455,7 @@ function resetLevel() {
     }
 
     score = 0;
+    energy = MAX_ENERGY;
     timeRemaining = LEVEL_TIME_LIMIT;
     gameOverReason = "You hit an obstacle!";
     statusMessage = "";
@@ -513,6 +516,27 @@ function update(deltaTime) {
     pulseSystem.update(deltaTime);
     player.update(deltaTime, activeKeys, !pulseSystem.isDanger);
 
+    // Mistake: trying to move during DANGER PULSE drains energy
+    const tryingToMove =
+        activeKeys.has("ArrowLeft") ||
+        activeKeys.has("ArrowRight") ||
+        activeKeys.has("ArrowUp") ||
+        activeKeys.has("KeyA") ||
+        activeKeys.has("KeyD") ||
+        activeKeys.has("KeyW") ||
+        activeKeys.has("Space");
+
+    if (pulseSystem.isDanger && tryingToMove) {
+        energy = Math.max(0, energy - 25 * deltaTime);
+        statusMessage = "Don't move during DANGER PULSE! -Energy";
+        statusTimer = 0.6;
+        if (energy <= 0) {
+            gameOverReason = "Out of energy!";
+            gameState = "gameover";
+            return;
+        }
+    }
+
     const obstacles = getActiveObstacles();
     const goal = getActiveGoal();
 
@@ -550,11 +574,18 @@ function update(deltaTime) {
         }
     }
 
-    // Check obstacle collisions — must avoid obstacles to continue playing
+    // Check obstacle collisions — reduce energy on mistake
     for (const obstacle of obstacles) {
         if (rectsOverlap(player, obstacle)) {
-            gameOverReason = "You hit an obstacle!";
-            gameState = "gameover";
+            energy = Math.max(0, energy - 35);
+            if (energy <= 0) {
+                gameOverReason = "Out of energy!";
+                gameState = "gameover";
+            } else {
+                player.reset(60);
+                statusMessage = "Hit an obstacle! -35 Energy";
+                statusTimer = 1.8;
+            }
             break;
         }
     }
@@ -615,7 +646,7 @@ function render() {
             : "Level 2: Activate SWITCHES to open locked paths!";
     ctx.fillText(levelHint, 24, 34);
 
-    // Score & Countdown Timer HUD (top-right)
+    // Score, Energy & Countdown Timer HUD (top-right)
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     ctx.font = "bold 16px system-ui, sans-serif";
@@ -624,6 +655,30 @@ function render() {
 
     ctx.fillStyle = timeRemaining <= 10 ? "#ff2e63" : "#e6edf3";
     ctx.fillText(`TIME: ${Math.ceil(timeRemaining)}s`, canvas.width - 24, 34);
+
+    // Energy bar (top-left, below level hint)
+    const energyBarX = 24;
+    const energyBarY = 56;
+    const energyBarWidth = 180;
+    const energyBarHeight = 12;
+    const energyRatio = Math.max(0, Math.min(1, energy / MAX_ENERGY));
+    const energyColor =
+        energyRatio > 0.5 ? "#00ff9d" : energyRatio > 0.25 ? "#ffd166" : "#ff2e63";
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.beginPath();
+    ctx.roundRect(energyBarX, energyBarY, energyBarWidth, energyBarHeight, 6);
+    ctx.fill();
+
+    ctx.fillStyle = energyColor;
+    ctx.beginPath();
+    ctx.roundRect(energyBarX, energyBarY, energyBarWidth * energyRatio, energyBarHeight, 6);
+    ctx.fill();
+
+    ctx.textAlign = "left";
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.fillStyle = "#e6edf3";
+    ctx.fillText(`ENERGY: ${Math.ceil(energy)}%`, energyBarX + energyBarWidth + 10, energyBarY + 6);
 
     // Temporary feedback message
     if (statusMessage) {
