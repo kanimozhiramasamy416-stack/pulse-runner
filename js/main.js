@@ -224,21 +224,66 @@ const pulseSystem = new PulseSystem();
 const activeKeys = new Set();
 
 class Obstacle {
-    constructor(x, width, height) {
+    constructor({ x, y = null, width = 36, height = 42, type = "block", moveRange = 0, moveSpeed = 0 }) {
+        this.baseX = x;
         this.x = x;
         this.width = width;
         this.height = height;
-        this.y = GROUND_Y - height;
+        this.y = y !== null ? y : GROUND_Y - height;
+        this.type = type; // "block" | "spike" | "floating" | "moving"
+        this.moveRange = moveRange;
+        this.moveSpeed = moveSpeed;
+        this.moveTime = 0;
+    }
+
+    update(deltaTime) {
+        if (this.type === "moving" && this.moveRange > 0) {
+            this.moveTime += deltaTime * this.moveSpeed;
+            this.x = this.baseX + Math.sin(this.moveTime) * this.moveRange;
+        }
+    }
+
+    reset() {
+        this.x = this.baseX;
+        this.moveTime = 0;
     }
 
     draw(context) {
         context.save();
-        context.fillStyle = "#ff9f1c";
-        context.shadowColor = "rgba(255, 159, 28, 0.55)";
-        context.shadowBlur = 12;
-        context.beginPath();
-        context.roundRect(this.x, this.y, this.width, this.height, 6);
-        context.fill();
+
+        if (this.type === "spike") {
+            context.fillStyle = "#ff2e63";
+            context.shadowColor = "rgba(255, 46, 99, 0.65)";
+            context.shadowBlur = 12;
+            context.beginPath();
+            context.moveTo(this.x, this.y + this.height);
+            context.lineTo(this.x + this.width / 2, this.y);
+            context.lineTo(this.x + this.width, this.y + this.height);
+            context.closePath();
+            context.fill();
+        } else if (this.type === "floating") {
+            context.fillStyle = "#b5179e";
+            context.shadowColor = "rgba(181, 23, 158, 0.65)";
+            context.shadowBlur = 14;
+            context.beginPath();
+            context.roundRect(this.x, this.y, this.width, this.height, 8);
+            context.fill();
+        } else if (this.type === "moving") {
+            context.fillStyle = "#ffd166";
+            context.shadowColor = "rgba(255, 209, 102, 0.65)";
+            context.shadowBlur = 14;
+            context.beginPath();
+            context.roundRect(this.x, this.y, this.width, this.height, 6);
+            context.fill();
+        } else {
+            context.fillStyle = "#ff9f1c";
+            context.shadowColor = "rgba(255, 159, 28, 0.55)";
+            context.shadowBlur = 12;
+            context.beginPath();
+            context.roundRect(this.x, this.y, this.width, this.height, 6);
+            context.fill();
+        }
+
         context.restore();
     }
 }
@@ -273,9 +318,10 @@ class Goal {
 }
 
 const level1Obstacles = [
-    new Obstacle(280, 36, 42),
-    new Obstacle(500, 42, 54),
-    new Obstacle(710, 36, 42),
+    new Obstacle({ x: 240, width: 36, height: 42, type: "block" }),
+    new Obstacle({ x: 400, width: 36, height: 44, type: "spike" }),
+    new Obstacle({ x: 540, y: GROUND_Y - 105, width: 54, height: 24, type: "floating" }),
+    new Obstacle({ x: 700, width: 34, height: 40, type: "moving", moveRange: 45, moveSpeed: 2.5 }),
 ];
 const level1Goal = new Goal(860);
 
@@ -295,10 +341,13 @@ window.addEventListener("keydown", (event) => {
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(event.code)) {
         event.preventDefault();
     }
-    if (event.code === "KeyR" && gameState === "won") {
+    if (event.code === "KeyR" && (gameState === "won" || gameState === "gameover")) {
         gameState = "playing";
         player.reset(60);
         pulseSystem.reset();
+        for (const obstacle of level1Obstacles) {
+            obstacle.reset();
+        }
         statusMessage = "";
     }
     activeKeys.add(event.code);
@@ -339,12 +388,14 @@ function update(deltaTime) {
     pulseSystem.update(deltaTime);
     player.update(deltaTime, activeKeys, !pulseSystem.isDanger);
 
-    // Check obstacle collisions
+    for (const obstacle of level1Obstacles) {
+        obstacle.update(deltaTime);
+    }
+
+    // Check obstacle collisions — must avoid obstacles to continue playing
     for (const obstacle of level1Obstacles) {
         if (rectsOverlap(player, obstacle)) {
-            player.reset(60);
-            statusMessage = "Hit an obstacle! Try again.";
-            statusTimer = 2.0;
+            gameState = "gameover";
             break;
         }
     }
@@ -398,6 +449,21 @@ function render() {
         ctx.font = "bold 18px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(statusMessage, canvas.width / 2, 92);
+    }
+
+    // Game over banner
+    if (gameState === "gameover") {
+        ctx.fillStyle = "rgba(11, 14, 20, 0.82)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = "#ff2e63";
+        ctx.font = "bold 36px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 20);
+
+        ctx.fillStyle = "#e6edf3";
+        ctx.font = "16px system-ui, sans-serif";
+        ctx.fillText("You hit an obstacle! Press R to Retry", canvas.width / 2, canvas.height / 2 + 22);
     }
 
     // Level complete banner
