@@ -573,6 +573,7 @@ const LEVEL_TIME_LIMIT = 45;
 const MAX_ENERGY = 100;
 
 let score = 0;
+let totalScore = 0;
 let energy = MAX_ENERGY;
 let timeRemaining = LEVEL_TIME_LIMIT;
 let gameOverReason = "You hit an obstacle!";
@@ -698,18 +699,39 @@ function resetLevel() {
     statusTimer = 0;
 }
 
+function advanceToNextLevel() {
+    if (currentLevel < 5) {
+        totalScore += score;
+        currentLevel += 1;
+        resetLevel();
+    }
+}
+
 window.addEventListener("keydown", (event) => {
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(event.code)) {
         event.preventDefault();
     }
     if (event.code === "KeyR" && (gameState === "won" || gameState === "gameover")) {
+        if (gameState === "won" && currentLevel === 5) {
+            totalScore = 0;
+            currentLevel = 1;
+        }
         resetLevel();
     }
-    if (event.code === "KeyN" && gameState === "won" && currentLevel < 5) {
-        currentLevel += 1;
-        resetLevel();
+    if (
+        (event.code === "KeyN" || event.code === "Enter" || event.code === "Space") &&
+        gameState === "won" &&
+        currentLevel < 5
+    ) {
+        advanceToNextLevel();
     }
     activeKeys.add(event.code);
+});
+
+canvas.addEventListener("click", () => {
+    if (gameState === "won" && currentLevel < 5) {
+        advanceToNextLevel();
+    }
 });
 
 window.addEventListener("keyup", (event) => {
@@ -989,8 +1011,8 @@ function render() {
         ctx.font = "18px system-ui, sans-serif";
         const winPrompt =
             currentLevel < 5
-                ? `Final Score: ${score} — Press N for Level ${currentLevel + 1} or R to Replay`
-                : `Final Score: ${score} — Press R to Replay Level 5`;
+                ? `Level Score: ${score} — Press N, Enter, or Click for Level ${currentLevel + 1}`
+                : `Total Score: ${totalScore + score} — Press R to Play Again from Level 1`;
         ctx.fillText(winPrompt, canvas.width / 2, canvas.height / 2 + 22);
     }
 }
