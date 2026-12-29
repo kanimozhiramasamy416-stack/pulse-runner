@@ -224,29 +224,50 @@ const pulseSystem = new PulseSystem();
 const activeKeys = new Set();
 
 class Obstacle {
-    constructor({ x, y = null, width = 36, height = 42, type = "block", moveRange = 0, moveSpeed = 0 }) {
+    constructor({
+        x,
+        y = null,
+        width = 36,
+        height = 42,
+        type = "block",
+        moveRange = 0,
+        moveSpeed = 0,
+        moveAxis = "x",
+        movePhase = 0,
+    }) {
         this.baseX = x;
         this.x = x;
         this.width = width;
         this.height = height;
-        this.y = y !== null ? y : GROUND_Y - height;
+        this.baseY = y !== null ? y : GROUND_Y - height;
+        this.y = this.baseY;
         this.type = type; // "block" | "spike" | "floating" | "moving"
         this.moveRange = moveRange;
         this.moveSpeed = moveSpeed;
-        this.moveTime = 0;
+        this.moveAxis = moveAxis; // "x" | "y" | "diagonal"
+        this.movePhase = movePhase;
+        this.moveTime = movePhase;
         this.passed = false;
     }
 
     update(deltaTime) {
         if (this.type === "moving" && this.moveRange > 0) {
             this.moveTime += deltaTime * this.moveSpeed;
-            this.x = this.baseX + Math.sin(this.moveTime) * this.moveRange;
+            if (this.moveAxis === "y") {
+                this.y = this.baseY + Math.sin(this.moveTime) * this.moveRange;
+            } else if (this.moveAxis === "diagonal") {
+                this.x = this.baseX + Math.sin(this.moveTime) * this.moveRange;
+                this.y = this.baseY + Math.cos(this.moveTime) * (this.moveRange * 0.6);
+            } else {
+                this.x = this.baseX + Math.sin(this.moveTime) * this.moveRange;
+            }
         }
     }
 
     reset() {
         this.x = this.baseX;
-        this.moveTime = 0;
+        this.y = this.baseY;
+        this.moveTime = this.movePhase;
         this.passed = false;
     }
 
@@ -407,6 +428,14 @@ const level2Gates = [
 ];
 const level2Goal = new Goal(860);
 
+const level3Obstacles = [
+    new Obstacle({ x: 230, width: 34, height: 42, type: "moving", moveRange: 50, moveSpeed: 3.0, moveAxis: "x" }),
+    new Obstacle({ x: 390, y: GROUND_Y - 90, width: 36, height: 36, type: "moving", moveRange: 50, moveSpeed: 3.2, moveAxis: "y" }),
+    new Obstacle({ x: 550, y: GROUND_Y - 80, width: 34, height: 34, type: "moving", moveRange: 55, moveSpeed: 2.8, moveAxis: "diagonal", movePhase: 1.2 }),
+    new Obstacle({ x: 720, width: 34, height: 44, type: "moving", moveRange: 55, moveSpeed: 3.5, moveAxis: "x", movePhase: Math.PI }),
+];
+const level3Goal = new Goal(860);
+
 let currentLevel = 1;
 const LEVEL_TIME_LIMIT = 45;
 const MAX_ENERGY = 100;
@@ -428,18 +457,30 @@ function rectsOverlap(a, b) {
 }
 
 function getActiveObstacles() {
-    return currentLevel === 1 ? level1Obstacles : level2Obstacles;
+    if (currentLevel === 1) return level1Obstacles;
+    if (currentLevel === 2) return level2Obstacles;
+    return level3Obstacles;
 }
 
 function getActiveGoal() {
-    return currentLevel === 1 ? level1Goal : level2Goal;
+    if (currentLevel === 1) return level1Goal;
+    if (currentLevel === 2) return level2Goal;
+    return level3Goal;
 }
 
 function resetLevel() {
     gameState = "playing";
     player.reset(60);
-    pulseSystem.safeDuration = currentLevel === 1 ? 4.0 : 3.2;
-    pulseSystem.dangerDuration = currentLevel === 1 ? 1.8 : 2.0;
+    if (currentLevel === 1) {
+        pulseSystem.safeDuration = 4.0;
+        pulseSystem.dangerDuration = 1.8;
+    } else if (currentLevel === 2) {
+        pulseSystem.safeDuration = 3.2;
+        pulseSystem.dangerDuration = 2.0;
+    } else {
+        pulseSystem.safeDuration = 2.8;
+        pulseSystem.dangerDuration = 2.0;
+    }
     pulseSystem.reset();
 
     for (const obstacle of getActiveObstacles()) {
@@ -469,8 +510,8 @@ window.addEventListener("keydown", (event) => {
     if (event.code === "KeyR" && (gameState === "won" || gameState === "gameover")) {
         resetLevel();
     }
-    if (event.code === "KeyN" && gameState === "won" && currentLevel === 1) {
-        currentLevel = 2;
+    if (event.code === "KeyN" && gameState === "won" && currentLevel < 3) {
+        currentLevel += 1;
         resetLevel();
     }
     activeKeys.add(event.code);
@@ -643,7 +684,9 @@ function render() {
     const levelHint =
         currentLevel === 1
             ? "Level 1: Move & Jump on SAFE PULSE. Reach the GOAL!"
-            : "Level 2: Activate SWITCHES to open locked paths!";
+            : currentLevel === 2
+              ? "Level 2: Activate SWITCHES to open locked paths!"
+              : "Level 3: Dodge multi-directional moving obstacles!";
     ctx.fillText(levelHint, 24, 34);
 
     // Score, Energy & Countdown Timer HUD (top-right)
@@ -711,15 +754,15 @@ function render() {
         ctx.fillStyle = "#00ff9d";
         ctx.font = "bold 36px system-ui, sans-serif";
         ctx.textAlign = "center";
-        const winTitle = currentLevel === 1 ? "LEVEL 1 COMPLETE!" : "ALL LEVELS COMPLETE!";
+        const winTitle = currentLevel < 3 ? `LEVEL ${currentLevel} COMPLETE!` : "ALL LEVELS COMPLETE!";
         ctx.fillText(winTitle, canvas.width / 2, canvas.height / 2 - 20);
 
         ctx.fillStyle = "#e6edf3";
         ctx.font = "18px system-ui, sans-serif";
         const winPrompt =
-            currentLevel === 1
-                ? `Final Score: ${score} — Press N for Level 2 or R to Replay`
-                : `Final Score: ${score} — Press R to Replay Level 2`;
+            currentLevel < 3
+                ? `Final Score: ${score} — Press N for Level ${currentLevel + 1} or R to Replay`
+                : `Final Score: ${score} — Press R to Replay Level 3`;
         ctx.fillText(winPrompt, canvas.width / 2, canvas.height / 2 + 22);
     }
 }
