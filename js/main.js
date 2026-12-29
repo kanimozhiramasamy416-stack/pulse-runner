@@ -383,12 +383,15 @@ class Switch {
 }
 
 class Gate {
-    constructor(id, x) {
+    constructor(id, x, objectiveType = "switch", requiredScore = 0, label = "") {
         this.id = id;
         this.x = x;
         this.width = 18;
         this.height = 140;
         this.y = GROUND_Y - this.height;
+        this.objectiveType = objectiveType; // "switch" | "collect_all" | "score"
+        this.requiredScore = requiredScore;
+        this.label = label;
         this.isOpen = false;
     }
 
@@ -401,15 +404,28 @@ class Gate {
             return;
         }
         context.save();
-        context.fillStyle = "rgba(255, 46, 99, 0.35)";
-        context.strokeStyle = "#ff2e63";
+        const isSpecial = this.objectiveType !== "switch";
+        const strokeColor = isSpecial ? "#ffd166" : "#ff2e63";
+        const fillColor = isSpecial ? "rgba(255, 209, 102, 0.25)" : "rgba(255, 46, 99, 0.35)";
+
+        context.fillStyle = fillColor;
+        context.strokeStyle = strokeColor;
         context.lineWidth = 3;
-        context.shadowColor = "rgba(255, 46, 99, 0.7)";
+        context.shadowColor = strokeColor;
         context.shadowBlur = 14;
         context.beginPath();
         context.roundRect(this.x, this.y, this.width, this.height, 4);
         context.fill();
         context.stroke();
+
+        if (this.label) {
+            context.shadowBlur = 0;
+            context.fillStyle = strokeColor;
+            context.font = "bold 11px system-ui, sans-serif";
+            context.textAlign = "center";
+            context.fillText(this.label, this.x + this.width / 2, this.y - 10);
+        }
+
         context.restore();
     }
 }
@@ -572,6 +588,21 @@ function rectsOverlap(a, b) {
     );
 }
 
+const level3SpecialGates = [
+    new Gate("l3_collect", 815, "collect_all", 0, "COLLECT ALL"),
+];
+
+const level4SpecialGates = [
+    new Gate("l4_score", 815, "score", 300, "SCORE 300+"),
+];
+
+function getActiveGates() {
+    if (currentLevel === 2) return level2Gates;
+    if (currentLevel === 3) return level3SpecialGates;
+    if (currentLevel === 4) return level4SpecialGates;
+    return [];
+}
+
 function getActiveObstacles() {
     if (currentLevel === 1) return level1Obstacles;
     if (currentLevel === 2) return level2Obstacles;
@@ -622,9 +653,9 @@ function resetLevel() {
         for (const sw of level2Switches) {
             sw.reset();
         }
-        for (const gate of level2Gates) {
-            gate.reset();
-        }
+    }
+    for (const gate of getActiveGates()) {
+        gate.reset();
     }
 
     score = 0;
@@ -723,7 +754,7 @@ function update(deltaTime) {
         }
     }
 
-    // Level 2: Check switch activation & closed gates
+    // Level 2: Check switch activation
     if (currentLevel === 2) {
         for (const sw of level2Switches) {
             if (!sw.activated && rectsOverlap(player, sw)) {
@@ -737,13 +768,32 @@ function update(deltaTime) {
                 statusTimer = 1.8;
             }
         }
+    }
 
-        for (const gate of level2Gates) {
-            if (!gate.isOpen && rectsOverlap(player, gate)) {
-                player.x = gate.x - player.width;
-                statusMessage = "Path locked! Activate the switch first.";
-                statusTimer = 1.5;
+    // Check special objective gates & block player if closed
+    const activeRewards = getActiveRewards();
+    const allRewardsCollected = activeRewards.every((r) => r.collected);
+
+    for (const gate of getActiveGates()) {
+        if (!gate.isOpen) {
+            if (gate.objectiveType === "collect_all" && allRewardsCollected) {
+                gate.isOpen = true;
+                statusMessage = "All rewards collected! Special Gate opened!";
+                statusTimer = 2.0;
+            } else if (gate.objectiveType === "score" && score >= gate.requiredScore) {
+                gate.isOpen = true;
+                statusMessage = `Score ${gate.requiredScore}+ reached! Special Gate opened!`;
+                statusTimer = 2.0;
             }
+        }
+
+        if (!gate.isOpen && rectsOverlap(player, gate)) {
+            player.x = gate.x - player.width;
+            statusMessage =
+                gate.objectiveType === "switch"
+                    ? "Path locked! Activate the switch first."
+                    : `Special Gate locked! Objective: ${gate.label}`;
+            statusTimer = 1.5;
         }
     }
 
@@ -810,9 +860,9 @@ function render() {
         for (const sw of level2Switches) {
             sw.draw(ctx);
         }
-        for (const gate of level2Gates) {
-            gate.draw(ctx);
-        }
+    }
+    for (const gate of getActiveGates()) {
+        gate.draw(ctx);
     }
     getActiveGoal().draw(ctx);
 
