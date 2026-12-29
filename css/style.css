@@ -171,3 +171,58 @@ body {
 #start-btn:active {
     transform: translateY(0);
 }
+
+#touch-controls {
+    display: none;
+    width: 100%;
+    justify-content: center;
+    gap: 14px;
+    padding-top: 4px;
+}
+
+.touch-btn {
+    appearance: none;
+    background-color: #1c2333;
+    border: 1px solid #00f0ff;
+    border-radius: 10px;
+    color: #00f0ff;
+    font-size: 1.1rem;
+    font-weight: 700;
+    padding: 12px 24px;
+    cursor: pointer;
+    user-select: none;
+    touch-action: manipulation;
+}
+
+.touch-btn:active {
+    background-color: rgba(0, 240, 255, 0.2);
+}
+
+.touch-jump {
+    padding: 12px 32px;
+}
+
+@media (max-width: 720px) {
+    #game-container {
+        padding: 10px;
+        gap: 10px;
+    }
+
+    #game-header {
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+    }
+
+    .controls-hint {
+        display: none;
+    }
+
+    .overlay-card {
+        padding: 24px 28px;
+    }
+
+    #touch-controls {
+        display: flex;
+    }
+}

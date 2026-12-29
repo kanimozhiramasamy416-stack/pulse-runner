@@ -5,6 +5,9 @@ const startBtn = document.getElementById("start-btn");
 const pauseBtn = document.getElementById("pause-btn");
 const restartBtn = document.getElementById("restart-btn");
 const soundBtn = document.getElementById("sound-btn");
+const touchLeft = document.getElementById("touch-left");
+const touchRight = document.getElementById("touch-right");
+const touchJump = document.getElementById("touch-jump");
 
 class SoundManager {
     constructor() {
@@ -907,6 +910,26 @@ soundBtn.addEventListener("click", () => {
     sound.toggle();
 });
 
+function bindTouchButton(btn, keyCode) {
+    if (!btn) return;
+    const press = (e) => {
+        e.preventDefault();
+        activeKeys.add(keyCode);
+    };
+    const release = (e) => {
+        e.preventDefault();
+        activeKeys.delete(keyCode);
+    };
+    btn.addEventListener("pointerdown", press);
+    btn.addEventListener("pointerup", release);
+    btn.addEventListener("pointerleave", release);
+    btn.addEventListener("pointercancel", release);
+}
+
+bindTouchButton(touchLeft, "ArrowLeft");
+bindTouchButton(touchRight, "ArrowRight");
+bindTouchButton(touchJump, "Space");
+
 /**
  * Update game state for the current frame.
  * @param {number} deltaTime - Time elapsed since the last frame in seconds.
@@ -1117,12 +1140,12 @@ function render() {
         currentLevel === 1
             ? "Level 1: Move & Jump on SAFE PULSE. Reach the GOAL!"
             : currentLevel === 2
-              ? "Level 2: Activate SWITCHES to open locked paths!"
-              : currentLevel === 3
-                ? "Level 3: Dodge multi-directional moving obstacles!"
-                : currentLevel === 4
-                  ? "Level 4: Faster, shifting pulse patterns! Stay sharp!"
-                  : "Level 5 (FINAL): Switches, moving obstacles & all rewards!";
+                ? "Level 2: Activate SWITCHES to open locked paths!"
+                : currentLevel === 3
+                    ? "Level 3: Dodge multi-directional moving obstacles!"
+                    : currentLevel === 4
+                        ? "Level 4: Faster, shifting pulse patterns! Stay sharp!"
+                        : "Level 5 (FINAL): Switches, moving obstacles & all rewards!";
     ctx.fillText(levelHint, 24, 34);
 
     // Score, Energy & Countdown Timer HUD (top-right)
