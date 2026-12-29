@@ -3,6 +3,47 @@ const ctx = canvas.getContext("2d");
 const startOverlay = document.getElementById("start-overlay");
 const startBtn = document.getElementById("start-btn");
 
+const GROUND_Y = canvas.height - 80;
+
+class Player {
+    constructor(x, groundY) {
+        this.width = 44;
+        this.height = 44;
+        this.x = x;
+        this.y = groundY - this.height;
+        this.color = "#00f0ff";
+    }
+
+    /**
+     * Draw the player character on the 2D canvas.
+     * @param {CanvasRenderingContext2D} context
+     */
+    draw(context) {
+        context.save();
+
+        // Neon glow
+        context.shadowColor = "rgba(0, 240, 255, 0.7)";
+        context.shadowBlur = 16;
+
+        // Main body
+        context.fillStyle = this.color;
+        context.beginPath();
+        context.roundRect(this.x, this.y, this.width, this.height, 8);
+        context.fill();
+
+        // Visor / eye facing right
+        context.shadowBlur = 0;
+        context.fillStyle = "#0b0e14";
+        context.beginPath();
+        context.roundRect(this.x + 22, this.y + 10, 16, 10, 4);
+        context.fill();
+
+        context.restore();
+    }
+}
+
+const player = new Player(120, GROUND_Y);
+
 let lastTime = 0;
 let gameState = "menu"; // "menu" | "playing"
 
@@ -35,21 +76,15 @@ function render() {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Ground line
-    const groundY = canvas.height - 80;
     ctx.strokeStyle = "#00f0ff";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(0, groundY);
-    ctx.lineTo(canvas.width, groundY);
+    ctx.moveTo(0, GROUND_Y);
+    ctx.lineTo(canvas.width, GROUND_Y);
     ctx.stroke();
 
-    if (gameState === "playing") {
-        ctx.fillStyle = "#8b949e";
-        ctx.font = "18px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("Game Area Ready", canvas.width / 2, canvas.height / 2);
-    }
+    // Player character
+    player.draw(ctx);
 }
 
 /**
