@@ -1,14 +1,26 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
+const startOverlay = document.getElementById("start-overlay");
+const startBtn = document.getElementById("start-btn");
 
 let lastTime = 0;
+let gameState = "menu"; // "menu" | "playing"
+
+startBtn.addEventListener("click", () => {
+    gameState = "playing";
+    startOverlay.classList.add("hidden");
+});
 
 /**
  * Update game state for the current frame.
  * @param {number} deltaTime - Time elapsed since the last frame in seconds.
  */
 function update(deltaTime) {
-    // Phase 1: Game logic will be added in upcoming phases.
+    if (gameState !== "playing") {
+        return;
+    }
+
+    // Phase 2: Gameplay entities will be added in upcoming phases.
     void deltaTime;
 }
 
@@ -22,16 +34,22 @@ function render() {
     ctx.fillStyle = "#111622";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Placeholder title
-    ctx.fillStyle = "#00f0ff";
-    ctx.font = "bold 42px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("PULSE RUNNER", canvas.width / 2, canvas.height / 2 - 20);
+    // Ground line
+    const groundY = canvas.height - 80;
+    ctx.strokeStyle = "#00f0ff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(canvas.width, groundY);
+    ctx.stroke();
 
-    ctx.fillStyle = "#8b949e";
-    ctx.font = "18px system-ui, sans-serif";
-    ctx.fillText("Phase 1: Project Setup Complete", canvas.width / 2, canvas.height / 2 + 24);
+    if (gameState === "playing") {
+        ctx.fillStyle = "#8b949e";
+        ctx.font = "18px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Game Area Ready", canvas.width / 2, canvas.height / 2);
+    }
 }
 
 /**

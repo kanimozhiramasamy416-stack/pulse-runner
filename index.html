@@ -7,9 +7,24 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    <div id="game-container">
-        <canvas id="gameCanvas" width="960" height="540"></canvas>
-    </div>
+    <main id="game-container">
+        <header id="game-header">
+            <h1 class="brand-title">PULSE RUNNER</h1>
+            <p class="controls-hint">Press <kbd>Space</kbd> or <kbd>Click</kbd> to Jump</p>
+        </header>
+
+        <section id="game-area">
+            <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+            <div id="start-overlay">
+                <div class="overlay-card">
+                    <h2 id="game-title">PULSE RUNNER</h2>
+                    <p class="game-subtitle">Ride the neon pulse. Dodge the obstacles.</p>
+                    <button id="start-btn" type="button">Start Game</button>
+                </div>
+            </div>
+        </section>
+    </main>
 
     <script src="js/main.js"></script>
 </body>
