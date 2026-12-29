@@ -234,6 +234,7 @@ class Obstacle {
         this.moveRange = moveRange;
         this.moveSpeed = moveSpeed;
         this.moveTime = 0;
+        this.passed = false;
     }
 
     update(deltaTime) {
@@ -246,6 +247,7 @@ class Obstacle {
     reset() {
         this.x = this.baseX;
         this.moveTime = 0;
+        this.passed = false;
     }
 
     draw(context) {
@@ -325,6 +327,11 @@ const level1Obstacles = [
 ];
 const level1Goal = new Goal(860);
 
+const LEVEL_TIME_LIMIT = 45;
+
+let score = 0;
+let timeRemaining = LEVEL_TIME_LIMIT;
+let gameOverReason = "You hit an obstacle!";
 let statusMessage = "";
 let statusTimer = 0;
 
@@ -337,18 +344,26 @@ function rectsOverlap(a, b) {
     );
 }
 
+function resetLevel() {
+    gameState = "playing";
+    player.reset(60);
+    pulseSystem.reset();
+    for (const obstacle of level1Obstacles) {
+        obstacle.reset();
+    }
+    score = 0;
+    timeRemaining = LEVEL_TIME_LIMIT;
+    gameOverReason = "You hit an obstacle!";
+    statusMessage = "";
+    statusTimer = 0;
+}
+
 window.addEventListener("keydown", (event) => {
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(event.code)) {
         event.preventDefault();
     }
     if (event.code === "KeyR" && (gameState === "won" || gameState === "gameover")) {
-        gameState = "playing";
-        player.reset(60);
-        pulseSystem.reset();
-        for (const obstacle of level1Obstacles) {
-            obstacle.reset();
-        }
-        statusMessage = "";
+        resetLevel();
     }
     activeKeys.add(event.code);
 });
@@ -358,14 +373,10 @@ window.addEventListener("keyup", (event) => {
 });
 
 let lastTime = 0;
-let gameState = "menu"; // "menu" | "playing" | "won"
+let gameState = "menu"; // "menu" | "playing" | "won" | "gameover"
 
 startBtn.addEventListener("click", () => {
-    gameState = "playing";
-    player.reset(60);
-    pulseSystem.reset();
-    statusMessage = "";
-    statusTimer = 0;
+    resetLevel();
     startOverlay.classList.add("hidden");
 });
 
@@ -385,16 +396,32 @@ function update(deltaTime) {
         }
     }
 
+    // Countdown timer
+    timeRemaining -= deltaTime;
+    if (timeRemaining <= 0) {
+        timeRemaining = 0;
+        gameOverReason = "Time's up!";
+        gameState = "gameover";
+        return;
+    }
+
     pulseSystem.update(deltaTime);
     player.update(deltaTime, activeKeys, !pulseSystem.isDanger);
 
     for (const obstacle of level1Obstacles) {
         obstacle.update(deltaTime);
+
+        // Award points when player clears an obstacle
+        if (!obstacle.passed && player.x > obstacle.x + obstacle.width) {
+            obstacle.passed = true;
+            score += 50;
+        }
     }
 
     // Check obstacle collisions — must avoid obstacles to continue playing
     for (const obstacle of level1Obstacles) {
         if (rectsOverlap(player, obstacle)) {
+            gameOverReason = "You hit an obstacle!";
             gameState = "gameover";
             break;
         }
@@ -402,6 +429,7 @@ function update(deltaTime) {
 
     // Check goal reached
     if (rectsOverlap(player, level1Goal)) {
+        score += 200 + Math.ceil(timeRemaining) * 10;
         gameState = "won";
     }
 }
@@ -443,6 +471,16 @@ function render() {
     ctx.textBaseline = "middle";
     ctx.fillText("Level 1: Move & Jump on SAFE PULSE. Reach the GOAL!", 24, 34);
 
+    // Score & Countdown Timer HUD (top-right)
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 16px system-ui, sans-serif";
+    ctx.fillStyle = "#00f0ff";
+    ctx.fillText(`SCORE: ${score}`, canvas.width - 140, 34);
+
+    ctx.fillStyle = timeRemaining <= 10 ? "#ff2e63" : "#e6edf3";
+    ctx.fillText(`TIME: ${Math.ceil(timeRemaining)}s`, canvas.width - 24, 34);
+
     // Temporary feedback message
     if (statusMessage) {
         ctx.fillStyle = "#ff9f1c";
@@ -463,7 +501,7 @@ function render() {
 
         ctx.fillStyle = "#e6edf3";
         ctx.font = "16px system-ui, sans-serif";
-        ctx.fillText("You hit an obstacle! Press R to Retry", canvas.width / 2, canvas.height / 2 + 22);
+        ctx.fillText(`${gameOverReason} Final Score: ${score} — Press R to Retry`, canvas.width / 2, canvas.height / 2 + 22);
     }
 
     // Level complete banner
@@ -474,11 +512,11 @@ function render() {
         ctx.fillStyle = "#00ff9d";
         ctx.font = "bold 36px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("LEVEL 1 COMPLETE!", canvas.width / 2, canvas.height / 2 - 16);
+        ctx.fillText("LEVEL 1 COMPLETE!", canvas.width / 2, canvas.height / 2 - 20);
 
         ctx.fillStyle = "#e6edf3";
-        ctx.font = "16px system-ui, sans-serif";
-        ctx.fillText("Press R to Play Again", canvas.width / 2, canvas.height / 2 + 24);
+        ctx.font = "18px system-ui, sans-serif";
+        ctx.fillText(`Final Score: ${score} — Press R to Play Again`, canvas.width / 2, canvas.height / 2 + 22);
     }
 }
 
