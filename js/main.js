@@ -974,6 +974,7 @@ function update(deltaTime) {
         if (!sw.activated && rectsOverlap(player, sw)) {
             sw.activated = true;
             score += 75;
+            sound.playSwitch();
             const gate = getActiveGates().find((g) => g.id === sw.targetGateId);
             if (gate) {
                 gate.isOpen = true;
@@ -1218,7 +1219,7 @@ function render() {
  * @param {number} timestamp - High-resolution timestamp from the browser.
  */
 function gameLoop(timestamp) {
-    const deltaTime = (timestamp - lastTime) / 1000;
+    const deltaTime = Math.min((timestamp - lastTime) / 1000, 0.05);
     lastTime = timestamp;
 
     update(deltaTime);
