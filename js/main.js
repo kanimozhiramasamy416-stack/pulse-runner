@@ -436,6 +436,97 @@ const level3Obstacles = [
 ];
 const level3Goal = new Goal(860);
 
+class Reward {
+    constructor(x, y, type = "coin") {
+        this.x = x;
+        this.baseY = y;
+        this.y = y;
+        this.width = 22;
+        this.height = 22;
+        this.type = type; // "coin" | "star"
+        this.value = type === "star" ? 150 : 100;
+        this.collected = false;
+        this.bobTime = x * 0.02;
+    }
+
+    update(deltaTime) {
+        if (this.collected) {
+            return;
+        }
+        this.bobTime += deltaTime * 4;
+        this.y = this.baseY + Math.sin(this.bobTime) * 4;
+    }
+
+    reset() {
+        this.collected = false;
+        this.y = this.baseY;
+    }
+
+    draw(context) {
+        if (this.collected) {
+            return;
+        }
+        context.save();
+        const cx = this.x + this.width / 2;
+        const cy = this.y + this.height / 2;
+
+        if (this.type === "star") {
+            context.fillStyle = "#00f0ff";
+            context.shadowColor = "rgba(0, 240, 255, 0.8)";
+            context.shadowBlur = 12;
+            context.beginPath();
+            for (let i = 0; i < 5; i++) {
+                const outerAngle = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+                const innerAngle = outerAngle + Math.PI / 5;
+                const ox = cx + Math.cos(outerAngle) * 11;
+                const oy = cy + Math.sin(outerAngle) * 11;
+                const ix = cx + Math.cos(innerAngle) * 5;
+                const iy = cy + Math.sin(innerAngle) * 5;
+                if (i === 0) context.moveTo(ox, oy);
+                else context.lineTo(ox, oy);
+                context.lineTo(ix, iy);
+            }
+            context.closePath();
+            context.fill();
+        } else {
+            context.fillStyle = "#ffd166";
+            context.shadowColor = "rgba(255, 209, 102, 0.8)";
+            context.shadowBlur = 12;
+            context.beginPath();
+            context.arc(cx, cy, 10, 0, Math.PI * 2);
+            context.fill();
+
+            context.shadowBlur = 0;
+            context.fillStyle = "#0b0e14";
+            context.font = "bold 11px system-ui, sans-serif";
+            context.textAlign = "center";
+            context.textBaseline = "middle";
+            context.fillText("$", cx, cy + 1);
+        }
+
+        context.restore();
+    }
+}
+
+const level1Rewards = [
+    new Reward(180, GROUND_Y - 34, "coin"),
+    new Reward(340, GROUND_Y - 90, "coin"),
+    new Reward(620, GROUND_Y - 34, "star"),
+];
+
+const level2Rewards = [
+    new Reward(320, GROUND_Y - 90, "coin"),
+    new Reward(495, GROUND_Y - 34, "coin"),
+    new Reward(720, GROUND_Y - 95, "star"),
+];
+
+const level3Rewards = [
+    new Reward(160, GROUND_Y - 34, "coin"),
+    new Reward(320, GROUND_Y - 95, "star"),
+    new Reward(630, GROUND_Y - 34, "coin"),
+    new Reward(790, GROUND_Y - 90, "star"),
+];
+
 let currentLevel = 1;
 const LEVEL_TIME_LIMIT = 45;
 const MAX_ENERGY = 100;
@@ -468,6 +559,12 @@ function getActiveGoal() {
     return level3Goal;
 }
 
+function getActiveRewards() {
+    if (currentLevel === 1) return level1Rewards;
+    if (currentLevel === 2) return level2Rewards;
+    return level3Rewards;
+}
+
 function resetLevel() {
     gameState = "playing";
     player.reset(60);
@@ -485,6 +582,9 @@ function resetLevel() {
 
     for (const obstacle of getActiveObstacles()) {
         obstacle.reset();
+    }
+    for (const reward of getActiveRewards()) {
+        reward.reset();
     }
     if (currentLevel === 2) {
         for (const sw of level2Switches) {
@@ -615,6 +715,17 @@ function update(deltaTime) {
         }
     }
 
+    // Collect rewards
+    for (const reward of getActiveRewards()) {
+        reward.update(deltaTime);
+        if (!reward.collected && rectsOverlap(player, reward)) {
+            reward.collected = true;
+            score += reward.value;
+            statusMessage = `+${reward.value} ${reward.type === "star" ? "Star" : "Coin"}!`;
+            statusTimer = 1.2;
+        }
+    }
+
     // Check obstacle collisions — reduce energy on mistake
     for (const obstacle of obstacles) {
         if (rectsOverlap(player, obstacle)) {
@@ -656,9 +767,12 @@ function render() {
     ctx.lineTo(canvas.width, GROUND_Y);
     ctx.stroke();
 
-    // Level obstacles, switches/gates (Level 2), and goal
+    // Level obstacles, rewards, switches/gates (Level 2), and goal
     for (const obstacle of getActiveObstacles()) {
         obstacle.draw(ctx);
+    }
+    for (const reward of getActiveRewards()) {
+        reward.draw(ctx);
     }
     if (currentLevel === 2) {
         for (const sw of level2Switches) {
