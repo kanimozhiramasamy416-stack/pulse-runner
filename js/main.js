@@ -107,8 +107,8 @@ const player = new Player(120, GROUND_Y);
 
 class PulseSystem {
     constructor() {
-        this.safeDuration = 3.5;
-        this.dangerDuration = 2.0;
+        this.safeDuration = 4.0;
+        this.dangerDuration = 1.8;
         this.state = "safe"; // "safe" | "danger"
         this.timer = this.safeDuration;
         this.pulsePhase = 0;
@@ -223,9 +223,83 @@ class PulseSystem {
 const pulseSystem = new PulseSystem();
 const activeKeys = new Set();
 
+class Obstacle {
+    constructor(x, width, height) {
+        this.x = x;
+        this.width = width;
+        this.height = height;
+        this.y = GROUND_Y - height;
+    }
+
+    draw(context) {
+        context.save();
+        context.fillStyle = "#ff9f1c";
+        context.shadowColor = "rgba(255, 159, 28, 0.55)";
+        context.shadowBlur = 12;
+        context.beginPath();
+        context.roundRect(this.x, this.y, this.width, this.height, 6);
+        context.fill();
+        context.restore();
+    }
+}
+
+class Goal {
+    constructor(x) {
+        this.width = 40;
+        this.height = 72;
+        this.x = x;
+        this.y = GROUND_Y - this.height;
+    }
+
+    draw(context) {
+        context.save();
+        context.fillStyle = "rgba(0, 255, 157, 0.2)";
+        context.strokeStyle = "#00ff9d";
+        context.lineWidth = 3;
+        context.shadowColor = "rgba(0, 255, 157, 0.6)";
+        context.shadowBlur = 16;
+        context.beginPath();
+        context.roundRect(this.x, this.y, this.width, this.height, 8);
+        context.fill();
+        context.stroke();
+
+        context.shadowBlur = 0;
+        context.fillStyle = "#00ff9d";
+        context.font = "bold 12px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText("GOAL", this.x + this.width / 2, this.y - 10);
+        context.restore();
+    }
+}
+
+const level1Obstacles = [
+    new Obstacle(280, 36, 42),
+    new Obstacle(500, 42, 54),
+    new Obstacle(710, 36, 42),
+];
+const level1Goal = new Goal(860);
+
+let statusMessage = "";
+let statusTimer = 0;
+
+function rectsOverlap(a, b) {
+    return (
+        a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y
+    );
+}
+
 window.addEventListener("keydown", (event) => {
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(event.code)) {
         event.preventDefault();
+    }
+    if (event.code === "KeyR" && gameState === "won") {
+        gameState = "playing";
+        player.reset(60);
+        pulseSystem.reset();
+        statusMessage = "";
     }
     activeKeys.add(event.code);
 });
@@ -235,12 +309,14 @@ window.addEventListener("keyup", (event) => {
 });
 
 let lastTime = 0;
-let gameState = "menu"; // "menu" | "playing"
+let gameState = "menu"; // "menu" | "playing" | "won"
 
 startBtn.addEventListener("click", () => {
     gameState = "playing";
-    player.reset(120);
+    player.reset(60);
     pulseSystem.reset();
+    statusMessage = "";
+    statusTimer = 0;
     startOverlay.classList.add("hidden");
 });
 
@@ -253,8 +329,30 @@ function update(deltaTime) {
         return;
     }
 
+    if (statusTimer > 0) {
+        statusTimer -= deltaTime;
+        if (statusTimer <= 0) {
+            statusMessage = "";
+        }
+    }
+
     pulseSystem.update(deltaTime);
     player.update(deltaTime, activeKeys, !pulseSystem.isDanger);
+
+    // Check obstacle collisions
+    for (const obstacle of level1Obstacles) {
+        if (rectsOverlap(player, obstacle)) {
+            player.reset(60);
+            statusMessage = "Hit an obstacle! Try again.";
+            statusTimer = 2.0;
+            break;
+        }
+    }
+
+    // Check goal reached
+    if (rectsOverlap(player, level1Goal)) {
+        gameState = "won";
+    }
 }
 
 /**
@@ -275,11 +373,47 @@ function render() {
     ctx.lineTo(canvas.width, GROUND_Y);
     ctx.stroke();
 
+    // Level 1 obstacles and goal
+    for (const obstacle of level1Obstacles) {
+        obstacle.draw(ctx);
+    }
+    level1Goal.draw(ctx);
+
     // Player character
     player.draw(ctx);
 
     // Pulse system indicators
     pulseSystem.draw(ctx);
+
+    // Beginner-friendly rule hint
+    ctx.fillStyle = "#8b949e";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Level 1: Move & Jump on SAFE PULSE. Reach the GOAL!", 24, 34);
+
+    // Temporary feedback message
+    if (statusMessage) {
+        ctx.fillStyle = "#ff9f1c";
+        ctx.font = "bold 18px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(statusMessage, canvas.width / 2, 92);
+    }
+
+    // Level complete banner
+    if (gameState === "won") {
+        ctx.fillStyle = "rgba(11, 14, 20, 0.78)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = "#00ff9d";
+        ctx.font = "bold 36px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("LEVEL 1 COMPLETE!", canvas.width / 2, canvas.height / 2 - 16);
+
+        ctx.fillStyle = "#e6edf3";
+        ctx.font = "16px system-ui, sans-serif";
+        ctx.fillText("Press R to Play Again", canvas.width / 2, canvas.height / 2 + 24);
+    }
 }
 
 /**
