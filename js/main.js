@@ -319,6 +319,71 @@ class Goal {
     }
 }
 
+class Switch {
+    constructor(x, targetGateId) {
+        this.width = 32;
+        this.height = 18;
+        this.x = x;
+        this.y = GROUND_Y - this.height;
+        this.targetGateId = targetGateId;
+        this.activated = false;
+    }
+
+    reset() {
+        this.activated = false;
+    }
+
+    draw(context) {
+        context.save();
+        const color = this.activated ? "#00ff9d" : "#00b8ff";
+        context.fillStyle = color;
+        context.shadowColor = color;
+        context.shadowBlur = 12;
+        context.beginPath();
+        context.roundRect(this.x, this.y, this.width, this.height, 4);
+        context.fill();
+
+        context.shadowBlur = 0;
+        context.fillStyle = "#e6edf3";
+        context.font = "bold 11px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText(this.activated ? "ON" : "SWITCH", this.x + this.width / 2, this.y - 8);
+        context.restore();
+    }
+}
+
+class Gate {
+    constructor(id, x) {
+        this.id = id;
+        this.x = x;
+        this.width = 18;
+        this.height = 140;
+        this.y = GROUND_Y - this.height;
+        this.isOpen = false;
+    }
+
+    reset() {
+        this.isOpen = false;
+    }
+
+    draw(context) {
+        if (this.isOpen) {
+            return;
+        }
+        context.save();
+        context.fillStyle = "rgba(255, 46, 99, 0.35)";
+        context.strokeStyle = "#ff2e63";
+        context.lineWidth = 3;
+        context.shadowColor = "rgba(255, 46, 99, 0.7)";
+        context.shadowBlur = 14;
+        context.beginPath();
+        context.roundRect(this.x, this.y, this.width, this.height, 4);
+        context.fill();
+        context.stroke();
+        context.restore();
+    }
+}
+
 const level1Obstacles = [
     new Obstacle({ x: 240, width: 36, height: 42, type: "block" }),
     new Obstacle({ x: 400, width: 36, height: 44, type: "spike" }),
@@ -327,6 +392,22 @@ const level1Obstacles = [
 ];
 const level1Goal = new Goal(860);
 
+const level2Obstacles = [
+    new Obstacle({ x: 260, width: 34, height: 44, type: "spike" }),
+    new Obstacle({ x: 480, y: GROUND_Y - 105, width: 54, height: 24, type: "floating" }),
+    new Obstacle({ x: 660, width: 34, height: 40, type: "moving", moveRange: 40, moveSpeed: 2.8 }),
+];
+const level2Switches = [
+    new Switch(180, "gate1"),
+    new Switch(560, "gate2"),
+];
+const level2Gates = [
+    new Gate("gate1", 390),
+    new Gate("gate2", 790),
+];
+const level2Goal = new Goal(860);
+
+let currentLevel = 1;
 const LEVEL_TIME_LIMIT = 45;
 
 let score = 0;
@@ -344,13 +425,33 @@ function rectsOverlap(a, b) {
     );
 }
 
+function getActiveObstacles() {
+    return currentLevel === 1 ? level1Obstacles : level2Obstacles;
+}
+
+function getActiveGoal() {
+    return currentLevel === 1 ? level1Goal : level2Goal;
+}
+
 function resetLevel() {
     gameState = "playing";
     player.reset(60);
+    pulseSystem.safeDuration = currentLevel === 1 ? 4.0 : 3.2;
+    pulseSystem.dangerDuration = currentLevel === 1 ? 1.8 : 2.0;
     pulseSystem.reset();
-    for (const obstacle of level1Obstacles) {
+
+    for (const obstacle of getActiveObstacles()) {
         obstacle.reset();
     }
+    if (currentLevel === 2) {
+        for (const sw of level2Switches) {
+            sw.reset();
+        }
+        for (const gate of level2Gates) {
+            gate.reset();
+        }
+    }
+
     score = 0;
     timeRemaining = LEVEL_TIME_LIMIT;
     gameOverReason = "You hit an obstacle!";
@@ -363,6 +464,10 @@ window.addEventListener("keydown", (event) => {
         event.preventDefault();
     }
     if (event.code === "KeyR" && (gameState === "won" || gameState === "gameover")) {
+        resetLevel();
+    }
+    if (event.code === "KeyN" && gameState === "won" && currentLevel === 1) {
+        currentLevel = 2;
         resetLevel();
     }
     activeKeys.add(event.code);
@@ -408,7 +513,10 @@ function update(deltaTime) {
     pulseSystem.update(deltaTime);
     player.update(deltaTime, activeKeys, !pulseSystem.isDanger);
 
-    for (const obstacle of level1Obstacles) {
+    const obstacles = getActiveObstacles();
+    const goal = getActiveGoal();
+
+    for (const obstacle of obstacles) {
         obstacle.update(deltaTime);
 
         // Award points when player clears an obstacle
@@ -418,8 +526,32 @@ function update(deltaTime) {
         }
     }
 
+    // Level 2: Check switch activation & closed gates
+    if (currentLevel === 2) {
+        for (const sw of level2Switches) {
+            if (!sw.activated && rectsOverlap(player, sw)) {
+                sw.activated = true;
+                score += 75;
+                const gate = level2Gates.find((g) => g.id === sw.targetGateId);
+                if (gate) {
+                    gate.isOpen = true;
+                }
+                statusMessage = "Switch activated! Path opened.";
+                statusTimer = 1.8;
+            }
+        }
+
+        for (const gate of level2Gates) {
+            if (!gate.isOpen && rectsOverlap(player, gate)) {
+                player.x = gate.x - player.width;
+                statusMessage = "Path locked! Activate the switch first.";
+                statusTimer = 1.5;
+            }
+        }
+    }
+
     // Check obstacle collisions — must avoid obstacles to continue playing
-    for (const obstacle of level1Obstacles) {
+    for (const obstacle of obstacles) {
         if (rectsOverlap(player, obstacle)) {
             gameOverReason = "You hit an obstacle!";
             gameState = "gameover";
@@ -428,7 +560,7 @@ function update(deltaTime) {
     }
 
     // Check goal reached
-    if (rectsOverlap(player, level1Goal)) {
+    if (rectsOverlap(player, goal)) {
         score += 200 + Math.ceil(timeRemaining) * 10;
         gameState = "won";
     }
@@ -452,11 +584,19 @@ function render() {
     ctx.lineTo(canvas.width, GROUND_Y);
     ctx.stroke();
 
-    // Level 1 obstacles and goal
-    for (const obstacle of level1Obstacles) {
+    // Level obstacles, switches/gates (Level 2), and goal
+    for (const obstacle of getActiveObstacles()) {
         obstacle.draw(ctx);
     }
-    level1Goal.draw(ctx);
+    if (currentLevel === 2) {
+        for (const sw of level2Switches) {
+            sw.draw(ctx);
+        }
+        for (const gate of level2Gates) {
+            gate.draw(ctx);
+        }
+    }
+    getActiveGoal().draw(ctx);
 
     // Player character
     player.draw(ctx);
@@ -469,7 +609,11 @@ function render() {
     ctx.font = "14px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("Level 1: Move & Jump on SAFE PULSE. Reach the GOAL!", 24, 34);
+    const levelHint =
+        currentLevel === 1
+            ? "Level 1: Move & Jump on SAFE PULSE. Reach the GOAL!"
+            : "Level 2: Activate SWITCHES to open locked paths!";
+    ctx.fillText(levelHint, 24, 34);
 
     // Score & Countdown Timer HUD (top-right)
     ctx.textAlign = "right";
@@ -512,11 +656,16 @@ function render() {
         ctx.fillStyle = "#00ff9d";
         ctx.font = "bold 36px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("LEVEL 1 COMPLETE!", canvas.width / 2, canvas.height / 2 - 20);
+        const winTitle = currentLevel === 1 ? "LEVEL 1 COMPLETE!" : "ALL LEVELS COMPLETE!";
+        ctx.fillText(winTitle, canvas.width / 2, canvas.height / 2 - 20);
 
         ctx.fillStyle = "#e6edf3";
         ctx.font = "18px system-ui, sans-serif";
-        ctx.fillText(`Final Score: ${score} — Press R to Play Again`, canvas.width / 2, canvas.height / 2 + 22);
+        const winPrompt =
+            currentLevel === 1
+                ? `Final Score: ${score} — Press N for Level 2 or R to Replay`
+                : `Final Score: ${score} — Press R to Replay Level 2`;
+        ctx.fillText(winPrompt, canvas.width / 2, canvas.height / 2 + 22);
     }
 }
 
