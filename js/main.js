@@ -596,10 +596,38 @@ const level4SpecialGates = [
     new Gate("l4_score", 815, "score", 300, "SCORE 300+"),
 ];
 
+const level5Obstacles = [
+    new Obstacle({ x: 250, width: 32, height: 42, type: "moving", moveRange: 40, moveSpeed: 3.4, moveAxis: "x" }),
+    new Obstacle({ x: 430, y: GROUND_Y - 85, width: 34, height: 34, type: "moving", moveRange: 48, moveSpeed: 3.5, moveAxis: "y" }),
+    new Obstacle({ x: 560, width: 32, height: 44, type: "spike" }),
+    new Obstacle({ x: 690, y: GROUND_Y - 80, width: 34, height: 34, type: "moving", moveRange: 50, moveSpeed: 3.8, moveAxis: "diagonal", movePhase: 1.0 }),
+];
+const level5Switches = [
+    new Switch(160, "l5_gate1"),
+];
+const level5Gates = [
+    new Gate("l5_gate1", 355),
+    new Gate("l5_collect", 820, "collect_all", 0, "COLLECT ALL"),
+];
+const level5Rewards = [
+    new Reward(210, GROUND_Y - 90, "coin"),
+    new Reward(480, GROUND_Y - 34, "star"),
+    new Reward(630, GROUND_Y - 95, "coin"),
+    new Reward(770, GROUND_Y - 34, "star"),
+];
+const level5Goal = new Goal(870);
+
+function getActiveSwitches() {
+    if (currentLevel === 2) return level2Switches;
+    if (currentLevel === 5) return level5Switches;
+    return [];
+}
+
 function getActiveGates() {
     if (currentLevel === 2) return level2Gates;
     if (currentLevel === 3) return level3SpecialGates;
     if (currentLevel === 4) return level4SpecialGates;
+    if (currentLevel === 5) return level5Gates;
     return [];
 }
 
@@ -607,27 +635,30 @@ function getActiveObstacles() {
     if (currentLevel === 1) return level1Obstacles;
     if (currentLevel === 2) return level2Obstacles;
     if (currentLevel === 3) return level3Obstacles;
-    return level4Obstacles;
+    if (currentLevel === 4) return level4Obstacles;
+    return level5Obstacles;
 }
 
 function getActiveGoal() {
     if (currentLevel === 1) return level1Goal;
     if (currentLevel === 2) return level2Goal;
     if (currentLevel === 3) return level3Goal;
-    return level4Goal;
+    if (currentLevel === 4) return level4Goal;
+    return level5Goal;
 }
 
 function getActiveRewards() {
     if (currentLevel === 1) return level1Rewards;
     if (currentLevel === 2) return level2Rewards;
     if (currentLevel === 3) return level3Rewards;
-    return level4Rewards;
+    if (currentLevel === 4) return level4Rewards;
+    return level5Rewards;
 }
 
 function resetLevel() {
     gameState = "playing";
     player.reset(60);
-    pulseSystem.dynamicMode = currentLevel === 4;
+    pulseSystem.dynamicMode = currentLevel >= 4;
     if (currentLevel === 1) {
         pulseSystem.safeDuration = 4.0;
         pulseSystem.dangerDuration = 1.8;
@@ -637,9 +668,12 @@ function resetLevel() {
     } else if (currentLevel === 3) {
         pulseSystem.safeDuration = 2.8;
         pulseSystem.dangerDuration = 2.0;
-    } else {
+    } else if (currentLevel === 4) {
         pulseSystem.safeDuration = 2.6;
         pulseSystem.dangerDuration = 1.6;
+    } else {
+        pulseSystem.safeDuration = 2.4;
+        pulseSystem.dangerDuration = 1.7;
     }
     pulseSystem.reset();
 
@@ -649,10 +683,8 @@ function resetLevel() {
     for (const reward of getActiveRewards()) {
         reward.reset();
     }
-    if (currentLevel === 2) {
-        for (const sw of level2Switches) {
-            sw.reset();
-        }
+    for (const sw of getActiveSwitches()) {
+        sw.reset();
     }
     for (const gate of getActiveGates()) {
         gate.reset();
@@ -673,7 +705,7 @@ window.addEventListener("keydown", (event) => {
     if (event.code === "KeyR" && (gameState === "won" || gameState === "gameover")) {
         resetLevel();
     }
-    if (event.code === "KeyN" && gameState === "won" && currentLevel < 4) {
+    if (event.code === "KeyN" && gameState === "won" && currentLevel < 5) {
         currentLevel += 1;
         resetLevel();
     }
@@ -754,19 +786,17 @@ function update(deltaTime) {
         }
     }
 
-    // Level 2: Check switch activation
-    if (currentLevel === 2) {
-        for (const sw of level2Switches) {
-            if (!sw.activated && rectsOverlap(player, sw)) {
-                sw.activated = true;
-                score += 75;
-                const gate = level2Gates.find((g) => g.id === sw.targetGateId);
-                if (gate) {
-                    gate.isOpen = true;
-                }
-                statusMessage = "Switch activated! Path opened.";
-                statusTimer = 1.8;
+    // Check switch activation
+    for (const sw of getActiveSwitches()) {
+        if (!sw.activated && rectsOverlap(player, sw)) {
+            sw.activated = true;
+            score += 75;
+            const gate = getActiveGates().find((g) => g.id === sw.targetGateId);
+            if (gate) {
+                gate.isOpen = true;
             }
+            statusMessage = "Switch activated! Path opened.";
+            statusTimer = 1.8;
         }
     }
 
@@ -856,10 +886,8 @@ function render() {
     for (const reward of getActiveRewards()) {
         reward.draw(ctx);
     }
-    if (currentLevel === 2) {
-        for (const sw of level2Switches) {
-            sw.draw(ctx);
-        }
+    for (const sw of getActiveSwitches()) {
+        sw.draw(ctx);
     }
     for (const gate of getActiveGates()) {
         gate.draw(ctx);
@@ -884,7 +912,9 @@ function render() {
               ? "Level 2: Activate SWITCHES to open locked paths!"
               : currentLevel === 3
                 ? "Level 3: Dodge multi-directional moving obstacles!"
-                : "Level 4: Faster, shifting pulse patterns! Stay sharp!";
+                : currentLevel === 4
+                  ? "Level 4: Faster, shifting pulse patterns! Stay sharp!"
+                  : "Level 5 (FINAL): Switches, moving obstacles & all rewards!";
     ctx.fillText(levelHint, 24, 34);
 
     // Score, Energy & Countdown Timer HUD (top-right)
@@ -952,15 +982,15 @@ function render() {
         ctx.fillStyle = "#00ff9d";
         ctx.font = "bold 36px system-ui, sans-serif";
         ctx.textAlign = "center";
-        const winTitle = currentLevel < 4 ? `LEVEL ${currentLevel} COMPLETE!` : "ALL LEVELS COMPLETE!";
+        const winTitle = currentLevel < 5 ? `LEVEL ${currentLevel} COMPLETE!` : "ALL 5 LEVELS COMPLETE!";
         ctx.fillText(winTitle, canvas.width / 2, canvas.height / 2 - 20);
 
         ctx.fillStyle = "#e6edf3";
         ctx.font = "18px system-ui, sans-serif";
         const winPrompt =
-            currentLevel < 4
+            currentLevel < 5
                 ? `Final Score: ${score} — Press N for Level ${currentLevel + 1} or R to Replay`
-                : `Final Score: ${score} — Press R to Replay Level 4`;
+                : `Final Score: ${score} — Press R to Replay Level 5`;
         ctx.fillText(winPrompt, canvas.width / 2, canvas.height / 2 + 22);
     }
 }
