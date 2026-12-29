@@ -2,6 +2,87 @@ const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const startOverlay = document.getElementById("start-overlay");
 const startBtn = document.getElementById("start-btn");
+const pauseBtn = document.getElementById("pause-btn");
+const restartBtn = document.getElementById("restart-btn");
+const soundBtn = document.getElementById("sound-btn");
+
+class SoundManager {
+    constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.bgmInterval = null;
+        this.bgmStep = 0;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+                this.ctx = new AudioCtx();
+            }
+        }
+        if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume();
+        }
+    }
+
+    playTone(freq, duration, type = "sine", volume = 0.12) {
+        if (!this.enabled || !this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+    }
+
+    playJump() {
+        this.playTone(420, 0.12, "triangle", 0.12);
+    }
+
+    playCollect() {
+        this.playTone(660, 0.09, "sine", 0.12);
+        setTimeout(() => this.playTone(880, 0.12, "sine", 0.12), 60);
+    }
+
+    playSwitch() {
+        this.playTone(520, 0.14, "square", 0.08);
+    }
+
+    playHit() {
+        this.playTone(150, 0.22, "sawtooth", 0.14);
+    }
+
+    playWin() {
+        [523, 659, 784, 1046].forEach((freq, idx) => {
+            setTimeout(() => this.playTone(freq, 0.18, "triangle", 0.12), idx * 90);
+        });
+    }
+
+    startBGM() {
+        this.init();
+        if (this.bgmInterval) return;
+        const notes = [110, 110, 146, 130, 110, 110, 164, 146];
+        this.bgmInterval = setInterval(() => {
+            if (!this.enabled || gameState !== "playing") return;
+            const freq = notes[this.bgmStep % notes.length];
+            this.playTone(freq, 0.18, "triangle", 0.045);
+            this.bgmStep += 1;
+        }, 260);
+    }
+
+    toggle() {
+        this.enabled = !this.enabled;
+        soundBtn.textContent = this.enabled ? "Sound: ON" : "Sound: OFF";
+        soundBtn.classList.toggle("muted", !this.enabled);
+    }
+}
+
+const sound = new SoundManager();
 
 const GROUND_Y = canvas.height - 80;
 
@@ -65,6 +146,7 @@ class Player {
         ) {
             this.vy = this.jumpForce;
             this.isGrounded = false;
+            sound.playJump();
         }
 
         // Gravity & ground collision
@@ -799,8 +881,30 @@ let lastTime = 0;
 let gameState = "menu"; // "menu" | "playing" | "won" | "gameover"
 
 startBtn.addEventListener("click", () => {
+    sound.startBGM();
     resetLevel();
     startOverlay.classList.add("hidden");
+});
+
+pauseBtn.addEventListener("click", () => {
+    if (gameState === "playing") {
+        gameState = "paused";
+        pauseBtn.textContent = "Resume";
+    } else if (gameState === "paused") {
+        gameState = "playing";
+        pauseBtn.textContent = "Pause";
+    }
+});
+
+restartBtn.addEventListener("click", () => {
+    if (gameState === "menu") return;
+    pauseBtn.textContent = "Pause";
+    resetLevel();
+});
+
+soundBtn.addEventListener("click", () => {
+    sound.init();
+    sound.toggle();
 });
 
 /**
@@ -912,6 +1016,7 @@ function update(deltaTime) {
         if (!reward.collected && rectsOverlap(player, reward)) {
             reward.collected = true;
             score += reward.value;
+            sound.playCollect();
             statusMessage = `+${reward.value} ${reward.type === "star" ? "Star" : "Coin"}!`;
             statusTimer = 1.2;
         }
@@ -920,6 +1025,7 @@ function update(deltaTime) {
     // Check obstacle collisions — reduce energy on mistake
     for (const obstacle of obstacles) {
         if (rectsOverlap(player, obstacle)) {
+            sound.playHit();
             energy = Math.max(0, energy - 35);
             if (energy <= 0) {
                 gameOverReason = "Out of energy!";
@@ -936,6 +1042,7 @@ function update(deltaTime) {
     // Check goal reached
     if (rectsOverlap(player, goal)) {
         score += 200 + Math.ceil(timeRemaining) * 10;
+        sound.playWin();
         gameState = "won";
     }
 }
@@ -1057,6 +1164,17 @@ function render() {
         ctx.font = "bold 18px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(statusMessage, canvas.width / 2, 92);
+    }
+
+    // Paused banner
+    if (gameState === "paused") {
+        ctx.fillStyle = "rgba(11, 14, 20, 0.72)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = "#00f0ff";
+        ctx.font = "bold 36px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("PAUSED", canvas.width / 2, canvas.height / 2);
     }
 
     // Game over banner
