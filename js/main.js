@@ -112,12 +112,15 @@ class PulseSystem {
         this.state = "safe"; // "safe" | "danger"
         this.timer = this.safeDuration;
         this.pulsePhase = 0;
+        this.dynamicMode = false;
+        this.cycleCount = 0;
     }
 
     reset() {
         this.state = "safe";
         this.timer = this.safeDuration;
         this.pulsePhase = 0;
+        this.cycleCount = 0;
     }
 
     /**
@@ -134,6 +137,12 @@ class PulseSystem {
                 this.timer = this.dangerDuration;
             } else {
                 this.state = "safe";
+                this.cycleCount += 1;
+                if (this.dynamicMode) {
+                    // Gradually tighten safe window and extend danger window
+                    this.safeDuration = Math.max(1.4, 2.6 - this.cycleCount * 0.25);
+                    this.dangerDuration = Math.min(2.4, 1.6 + this.cycleCount * 0.15);
+                }
                 this.timer = this.safeDuration;
             }
         }
@@ -436,6 +445,15 @@ const level3Obstacles = [
 ];
 const level3Goal = new Goal(860);
 
+const level4Obstacles = [
+    new Obstacle({ x: 200, width: 32, height: 44, type: "spike" }),
+    new Obstacle({ x: 330, width: 34, height: 40, type: "moving", moveRange: 55, moveSpeed: 3.6, moveAxis: "x" }),
+    new Obstacle({ x: 480, y: GROUND_Y - 105, width: 54, height: 24, type: "floating" }),
+    new Obstacle({ x: 580, y: GROUND_Y - 85, width: 34, height: 34, type: "moving", moveRange: 50, moveSpeed: 3.4, moveAxis: "y" }),
+    new Obstacle({ x: 730, y: GROUND_Y - 75, width: 34, height: 34, type: "moving", moveRange: 50, moveSpeed: 3.8, moveAxis: "diagonal", movePhase: 0.8 }),
+];
+const level4Goal = new Goal(860);
+
 class Reward {
     constructor(x, y, type = "coin") {
         this.x = x;
@@ -527,6 +545,13 @@ const level3Rewards = [
     new Reward(790, GROUND_Y - 90, "star"),
 ];
 
+const level4Rewards = [
+    new Reward(140, GROUND_Y - 34, "coin"),
+    new Reward(265, GROUND_Y - 95, "star"),
+    new Reward(500, GROUND_Y - 34, "coin"),
+    new Reward(660, GROUND_Y - 95, "star"),
+];
+
 let currentLevel = 1;
 const LEVEL_TIME_LIMIT = 45;
 const MAX_ENERGY = 100;
@@ -550,33 +575,40 @@ function rectsOverlap(a, b) {
 function getActiveObstacles() {
     if (currentLevel === 1) return level1Obstacles;
     if (currentLevel === 2) return level2Obstacles;
-    return level3Obstacles;
+    if (currentLevel === 3) return level3Obstacles;
+    return level4Obstacles;
 }
 
 function getActiveGoal() {
     if (currentLevel === 1) return level1Goal;
     if (currentLevel === 2) return level2Goal;
-    return level3Goal;
+    if (currentLevel === 3) return level3Goal;
+    return level4Goal;
 }
 
 function getActiveRewards() {
     if (currentLevel === 1) return level1Rewards;
     if (currentLevel === 2) return level2Rewards;
-    return level3Rewards;
+    if (currentLevel === 3) return level3Rewards;
+    return level4Rewards;
 }
 
 function resetLevel() {
     gameState = "playing";
     player.reset(60);
+    pulseSystem.dynamicMode = currentLevel === 4;
     if (currentLevel === 1) {
         pulseSystem.safeDuration = 4.0;
         pulseSystem.dangerDuration = 1.8;
     } else if (currentLevel === 2) {
         pulseSystem.safeDuration = 3.2;
         pulseSystem.dangerDuration = 2.0;
-    } else {
+    } else if (currentLevel === 3) {
         pulseSystem.safeDuration = 2.8;
         pulseSystem.dangerDuration = 2.0;
+    } else {
+        pulseSystem.safeDuration = 2.6;
+        pulseSystem.dangerDuration = 1.6;
     }
     pulseSystem.reset();
 
@@ -610,7 +642,7 @@ window.addEventListener("keydown", (event) => {
     if (event.code === "KeyR" && (gameState === "won" || gameState === "gameover")) {
         resetLevel();
     }
-    if (event.code === "KeyN" && gameState === "won" && currentLevel < 3) {
+    if (event.code === "KeyN" && gameState === "won" && currentLevel < 4) {
         currentLevel += 1;
         resetLevel();
     }
@@ -800,7 +832,9 @@ function render() {
             ? "Level 1: Move & Jump on SAFE PULSE. Reach the GOAL!"
             : currentLevel === 2
               ? "Level 2: Activate SWITCHES to open locked paths!"
-              : "Level 3: Dodge multi-directional moving obstacles!";
+              : currentLevel === 3
+                ? "Level 3: Dodge multi-directional moving obstacles!"
+                : "Level 4: Faster, shifting pulse patterns! Stay sharp!";
     ctx.fillText(levelHint, 24, 34);
 
     // Score, Energy & Countdown Timer HUD (top-right)
@@ -868,15 +902,15 @@ function render() {
         ctx.fillStyle = "#00ff9d";
         ctx.font = "bold 36px system-ui, sans-serif";
         ctx.textAlign = "center";
-        const winTitle = currentLevel < 3 ? `LEVEL ${currentLevel} COMPLETE!` : "ALL LEVELS COMPLETE!";
+        const winTitle = currentLevel < 4 ? `LEVEL ${currentLevel} COMPLETE!` : "ALL LEVELS COMPLETE!";
         ctx.fillText(winTitle, canvas.width / 2, canvas.height / 2 - 20);
 
         ctx.fillStyle = "#e6edf3";
         ctx.font = "18px system-ui, sans-serif";
         const winPrompt =
-            currentLevel < 3
+            currentLevel < 4
                 ? `Final Score: ${score} — Press N for Level ${currentLevel + 1} or R to Replay`
-                : `Final Score: ${score} — Press R to Replay Level 3`;
+                : `Final Score: ${score} — Press R to Replay Level 4`;
         ctx.fillText(winPrompt, canvas.width / 2, canvas.height / 2 + 22);
     }
 }
