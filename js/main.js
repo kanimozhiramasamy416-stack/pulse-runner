@@ -9,9 +9,70 @@ class Player {
     constructor(x, groundY) {
         this.width = 44;
         this.height = 44;
+        this.groundY = groundY;
         this.x = x;
         this.y = groundY - this.height;
+        this.vx = 0;
+        this.vy = 0;
+        this.speed = 320;
+        this.jumpForce = -620;
+        this.gravity = 1600;
+        this.isGrounded = true;
         this.color = "#00f0ff";
+    }
+
+    reset(x) {
+        this.x = x;
+        this.y = this.groundY - this.height;
+        this.vx = 0;
+        this.vy = 0;
+        this.isGrounded = true;
+    }
+
+    /**
+     * Update player position based on keyboard input and pulse state.
+     * @param {number} deltaTime
+     * @param {Set<string>} activeKeys
+     * @param {boolean} canMove
+     */
+    update(deltaTime, activeKeys, canMove) {
+        if (!canMove) {
+            this.vx = 0;
+            return;
+        }
+
+        // Horizontal movement
+        let moveDir = 0;
+        if (activeKeys.has("ArrowLeft") || activeKeys.has("KeyA")) {
+            moveDir -= 1;
+        }
+        if (activeKeys.has("ArrowRight") || activeKeys.has("KeyD")) {
+            moveDir += 1;
+        }
+        this.vx = moveDir * this.speed;
+        this.x += this.vx * deltaTime;
+
+        // Keep player inside the game area
+        this.x = Math.max(0, Math.min(canvas.width - this.width, this.x));
+
+        // Jump
+        if (
+            this.isGrounded &&
+            (activeKeys.has("Space") || activeKeys.has("ArrowUp") || activeKeys.has("KeyW"))
+        ) {
+            this.vy = this.jumpForce;
+            this.isGrounded = false;
+        }
+
+        // Gravity & ground collision
+        this.vy += this.gravity * deltaTime;
+        this.y += this.vy * deltaTime;
+
+        if (this.y >= this.groundY - this.height) {
+            this.y = this.groundY - this.height;
+            this.vy = 0;
+            this.isGrounded = true;
+        }
     }
 
     /**
@@ -160,12 +221,25 @@ class PulseSystem {
 }
 
 const pulseSystem = new PulseSystem();
+const activeKeys = new Set();
+
+window.addEventListener("keydown", (event) => {
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(event.code)) {
+        event.preventDefault();
+    }
+    activeKeys.add(event.code);
+});
+
+window.addEventListener("keyup", (event) => {
+    activeKeys.delete(event.code);
+});
 
 let lastTime = 0;
 let gameState = "menu"; // "menu" | "playing"
 
 startBtn.addEventListener("click", () => {
     gameState = "playing";
+    player.reset(120);
     pulseSystem.reset();
     startOverlay.classList.add("hidden");
 });
@@ -180,6 +254,7 @@ function update(deltaTime) {
     }
 
     pulseSystem.update(deltaTime);
+    player.update(deltaTime, activeKeys, !pulseSystem.isDanger);
 }
 
 /**
